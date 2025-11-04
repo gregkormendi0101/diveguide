@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DiveGuide — Molasses Reef</title>
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin=""
+    />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="stylesheet" href="styles.css" />
+    <meta name="theme-color" content="#0d1b2a" />
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <header>
+          <div class="brand">
+            <span class="logo">🌊</span>
+            <div>
+              <h1>DiveGuide</h1>
+              <div class="sub">Molasses Reef</div>
+            </div>
+          </div>
+        </header>
+
+        <section class="panel">
+          <h2>Profile</h2>
+          <div class="field">
+            <label for="guideName">Guide name</label>
+            <input id="guideName" type="text" placeholder="Your name" />
+          </div>
+          <div class="row">
+            <button id="saveProfileBtn" class="secondary">Save Profile</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Route</h2>
+          <div class="field">
+            <label for="routeTitle">Title</label>
+            <input id="routeTitle" type="text" placeholder="e.g., North Star Tour" />
+          </div>
+          <div class="field">
+            <label for="routeDesc">Description</label>
+            <textarea id="routeDesc" rows="3" placeholder="Highlights, current direction, lost-diver SOP..."></textarea>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="routeVisibility">Visibility</label>
+              <select id="routeVisibility">
+                <option value="private">Private</option>
+                <option value="team">Team</option>
+                <option value="public">Public (approx)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="routeDifficulty">Difficulty</label>
+              <select id="routeDifficulty">
+                <option value="easy">Easy</option>
+                <option value="moderate">Moderate</option>
+                <option value="advanced">Advanced</option>
+                <option value="technical">Technical</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid2">
+            <div class="field">
+              <label for="routeTime">Est. time (min)</label>
+              <input id="routeTime" type="number" min="0" step="1" />
+            </div>
+            <div class="field">
+              <label for="routeMaxDepth">Max depth (m)</label>
+              <input id="routeMaxDepth" type="number" min="0" step="1" />
+            </div>
+          </div>
+          <div class="row wrap">
+            <select id="loadRouteSelect" title="Saved routes" style="min-width: 160px;"></select>
+            <button id="loadRouteBtn" class="secondary">Load</button>
+            <button id="newRouteBtn" class="secondary">New</button>
+            <button id="saveRouteBtn" class="primary">Save</button>
+            <button id="saveAsBtn" class="secondary">Save As</button>
+            <button id="exportJsonBtn" class="secondary">Export JSON</button>
+            <label class="file-btn">
+              <input id="importJsonInput" type="file" accept="application/json" />
+              <span>Import</span>
+            </label>
+          </div>
+          <div class="row wrap">
+            <button id="downloadViewerBtn" class="secondary">Share: Viewer HTML</button>
+            <button id="printBriefBtn" class="secondary">Export Briefing (Print)</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Editor</h2>
+          <div class="toolbar">
+            <button id="selectTool" class="tool active" title="Select/Move">🖱️</button>
+            <button id="addWaypointTool" class="tool" title="Add Waypoint">🔵</button>
+            <button id="addPhotoTool" class="tool" title="Add Photo Pin">📷</button>
+            <button id="addPoiTool" class="tool" title="Add POI/Hazard">⚠️</button>
+            <button id="deleteTool" class="tool" title="Delete Selected">🗑️</button>
+          </div>
+          <div class="hint" id="modeHint">Mode: Select/Move</div>
+        </section>
+
+        <section class="panel" id="selectionPanel" hidden>
+          <h2>Details</h2>
+          <div id="selectionNone">Nothing selected</div>
+          <div id="selectionFields" hidden>
+            <div class="field">
+              <label for="selType">Type</label>
+              <input id="selType" type="text" disabled />
+            </div>
+            <div class="field">
+              <label for="selName">Name/Title</label>
+              <input id="selName" type="text" />
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label for="selDepth">Depth (m)</label>
+                <input id="selDepth" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="selEstMin">Est. min</label>
+                <input id="selEstMin" type="number" step="1" />
+              </div>
+            </div>
+            <div class="grid2">
+              <div class="field">
+                <label for="selBearing">Bearing (°)</label>
+                <input id="selBearing" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="selDistance">Distance (m)</label>
+                <input id="selDistance" type="number" step="1" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="selNotes">Notes</label>
+              <textarea id="selNotes" rows="3" placeholder="Landmarks, hazards, tips"></textarea>
+            </div>
+            <div class="field" id="photoField" hidden>
+              <label>Photo</label>
+              <div class="photoRow">
+                <img id="selPhotoPreview" alt="Preview" />
+                <label class="file-btn compact">
+                  <input id="selPhotoInput" type="file" accept="image/*" />
+                  <span>Upload</span>
+                </label>
+              </div>
+            </div>
+            <div class="row">
+              <button id="applyDetailsBtn" class="primary">Apply</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Waypoints</h2>
+          <div id="waypointList" class="list"></div>
+        </section>
+
+        <footer>
+          <div class="safety">
+            Safety reminder: This tool supports pre-dive briefing. It is not a substitute for training, situational awareness, or adherence to agency procedures.
+          </div>
+        </footer>
+      </aside>
+
+      <main id="main">
+        <div id="map"></div>
+      </main>
+    </div>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin=""
+    ></script>
+    <script src="app.js"></script>
+  </body>
+  <noscript>This app requires JavaScript.</noscript>
+  <style>
+    /* Simple print view for briefing */
+    @media print {
+      #sidebar { width: 100% !important; position: static !important; height: auto !important; overflow: visible !important; }
+      #main { display: none !important; }
+      header .brand h1::after { content: ' — Briefing'; font-weight: 400; }
+      .toolbar, .file-btn, #downloadViewerBtn, #exportJsonBtn, #saveAsBtn, #saveRouteBtn, #newRouteBtn, #printBriefBtn { display: none !important; }
+      body { background: white !important; }
+    }
+  </style>
+</html>

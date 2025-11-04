@@ -1,0 +1,10 @@
+{
+  "name": "DiveGuide — Molasses Reef",
+  "short_name": "DiveGuide",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#0b1320",
+  "theme_color": "#0d1b2a",
+  "icons": []
+}
+
