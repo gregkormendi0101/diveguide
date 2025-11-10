@@ -8,6 +8,9 @@
   const els = {
     guideName: $('#guideName'),
     saveProfileBtn: $('#saveProfileBtn'),
+    profileSelect: $('#profileSelect'),
+    loadProfileBtn: $('#loadProfileBtn'),
+    deleteProfileBtn: $('#deleteProfileBtn'),
 
     routeTitle: $('#routeTitle'),
     routeDesc: $('#routeDesc'),
@@ -62,10 +65,14 @@
     markers: new Map(), // id -> L.Marker
     polyline: null,
     selectedId: null, // id of selected point (waypoint/marker)
+    activeProfileId: null,
   };
 
   const STORAGE = {
     PROFILE: 'DG:profile',
+    PROFILE_INDEX: 'DG:profileIndex',
+    PROFILE_PREFIX: 'DG:profile:',
+    LAST_PROFILE_ID: 'DG:lastProfileId',
     ROUTE_INDEX: 'DG:routesIndex',
     ROUTE_PREFIX: 'DG:route:',
   };
@@ -87,8 +94,8 @@
     await loadImageMeta();
     initMap();
     bindUI();
-    refreshLoadSelect();
-    loadProfile();
+    refreshLoadSelect(); // routes
+    loadProfile(); // profiles
     newRoute();
     registerServiceWorker();
   }
@@ -131,6 +138,11 @@
   function bindUI() {
     // Profile
     els.saveProfileBtn.addEventListener('click', saveProfile);
+    els.loadProfileBtn.addEventListener('click', () => {
+      const id = els.profileSelect.value;
+      if (id) loadProfileById(id);
+    });
+    els.deleteProfileBtn.addEventListener('click', deleteActiveProfile);
 
     // Route props
     els.routeTitle.addEventListener('input', () => applyRouteProps());
@@ -182,6 +194,8 @@
         redraw();
         toast('Photo added.');
       }
+      // Allow re-uploading the same file to trigger change
+      e.target.value = '';
     });
   }
 
@@ -195,16 +209,93 @@
 
   // Profile
   function loadProfile() {
+    // Migration from single-profile storage, if needed
     try {
-      const profile = JSON.parse(localStorage.getItem(STORAGE.PROFILE) || '{}');
-      if (profile.name) els.guideName.value = profile.name;
+      const idx = JSON.parse(localStorage.getItem(STORAGE.PROFILE_INDEX) || '{}');
+      const hasIndex = Object.keys(idx).length > 0;
+      const legacy = JSON.parse(localStorage.getItem(STORAGE.PROFILE) || 'null');
+      if (!hasIndex && legacy && legacy.name) {
+        const id = uid('prof');
+        const prof = { id, name: legacy.name, updatedAt: nowISO() };
+        const newIdx = { [id]: { id, name: prof.name, updatedAt: prof.updatedAt } };
+        localStorage.setItem(STORAGE.PROFILE_INDEX, JSON.stringify(newIdx));
+        localStorage.setItem(STORAGE.PROFILE_PREFIX + id, JSON.stringify(prof));
+        localStorage.setItem(STORAGE.LAST_PROFILE_ID, id);
+      }
+    } catch {}
+
+    // Load last profile or first in index
+    refreshProfileSelect();
+    const lastId = localStorage.getItem(STORAGE.LAST_PROFILE_ID) || '';
+    const idx = JSON.parse(localStorage.getItem(STORAGE.PROFILE_INDEX) || '{}');
+    const useId = lastId || Object.keys(idx)[0] || '';
+    if (useId) loadProfileById(useId);
+  }
+
+  function refreshProfileSelect() {
+    const sel = els.profileSelect; if (!sel) return;
+    const idx = JSON.parse(localStorage.getItem(STORAGE.PROFILE_INDEX) || '{}');
+    const entries = Object.values(idx).sort((a,b)=> (b.updatedAt||'').localeCompare(a.updatedAt||''));
+    sel.innerHTML = '';
+    const opt0 = document.createElement('option'); opt0.value=''; opt0.textContent='— Saved profiles —'; sel.appendChild(opt0);
+    for (const p of entries) {
+      const o = document.createElement('option');
+      o.value = p.id; o.textContent = p.name || '(Unnamed)';
+      sel.appendChild(o);
+    }
+    // Select current active id if present
+    if (state.activeProfileId) sel.value = state.activeProfileId;
+  }
+
+  function loadProfileById(id) {
+    try {
+      const raw = localStorage.getItem(STORAGE.PROFILE_PREFIX + id);
+      if (!raw) { alert('Profile not found'); return; }
+      const prof = JSON.parse(raw);
+      state.activeProfileId = prof.id;
+      els.guideName.value = prof.name || '';
+      localStorage.setItem(STORAGE.LAST_PROFILE_ID, prof.id);
+      refreshProfileSelect();
+      toast('Profile loaded');
     } catch {}
   }
 
   function saveProfile() {
-    const name = els.guideName.value.trim();
-    localStorage.setItem(STORAGE.PROFILE, JSON.stringify({ name }));
+    const name = (els.guideName.value || '').trim();
+    if (!name) { alert('Please enter a profile name'); return; }
+    const idx = JSON.parse(localStorage.getItem(STORAGE.PROFILE_INDEX) || '{}');
+    let id = state.activeProfileId;
+    // If no active profile, reuse existing with same name if any
+    if (!id) {
+      const existing = Object.values(idx).find(p => (p.name||'') === name);
+      if (existing) id = existing.id;
+    }
+    if (!id) id = uid('prof');
+    const prof = { id, name, updatedAt: nowISO() };
+    idx[id] = { id, name: prof.name, updatedAt: prof.updatedAt };
+    localStorage.setItem(STORAGE.PROFILE_INDEX, JSON.stringify(idx));
+    localStorage.setItem(STORAGE.PROFILE_PREFIX + id, JSON.stringify(prof));
+    localStorage.setItem(STORAGE.LAST_PROFILE_ID, id);
+    state.activeProfileId = id;
+    refreshProfileSelect();
     toast('Profile saved');
+  }
+
+  function deleteActiveProfile() {
+    const id = state.activeProfileId;
+    if (!id) { alert('No active profile to delete'); return; }
+    if (!confirm('Delete this profile?')) return;
+    const idx = JSON.parse(localStorage.getItem(STORAGE.PROFILE_INDEX) || '{}');
+    try { localStorage.removeItem(STORAGE.PROFILE_PREFIX + id); } catch {}
+    delete idx[id];
+    localStorage.setItem(STORAGE.PROFILE_INDEX, JSON.stringify(idx));
+    // Pick next available profile, if any
+    const nextId = Object.keys(idx)[0] || '';
+    state.activeProfileId = null;
+    localStorage.removeItem(STORAGE.LAST_PROFILE_ID);
+    refreshProfileSelect();
+    if (nextId) loadProfileById(nextId); else { els.guideName.value = ''; }
+    toast('Profile deleted');
   }
 
   // Route lifecycle
@@ -706,6 +797,9 @@
         img.onload = () => {
           const { canvas, ctx } = makeCanvasScaled(img, maxW, maxH);
           canvas.toBlob((blob) => {
+            if (!blob) {
+              try { return resolve(canvas.toDataURL('image/jpeg', quality)); } catch (e) { return reject(e); }
+            }
             const r2 = new FileReader();
             r2.onload = () => resolve(r2.result);
             r2.onerror = reject;
